@@ -2,6 +2,7 @@
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 [![Supported DSH versions: 0.2.2-rc.4+](https://img.shields.io/badge/DSH-0.2.2--rc.4%2B-4d6bfe)](https://www.npmjs.com/package/@deepseek-ai/dsh?activeTab=versions)
+[![Open Plugin Market](https://img.shields.io/endpoint?url=https%3A%2F%2Fdshopen.org%2Fbadge%2Fdsh-simple-cursor.json)](https://dshopen.org/zh/plugins/dsh-simple-cursor/)
 
 [简体中文](README.md)
 
