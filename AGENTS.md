@@ -7,12 +7,13 @@
 - 修改代码前：先看 `docs/ARCHITECTURE.md`
 - 涉及凭证读取、用量路由、SDK 工具边界或流式错误处理：先看 `docs/SECURITY.md`
 - 本地安装、重载、调试与人工验收：见 `docs/DEVELOPMENT.md`
+- 升级 DSH 或调整 `engines` / peer 依赖范围前：先看 `docs/decisions/0008-dsh-0-3-compatibility.md` 与目标版本的 DSH upgrade guide
 - 多步骤流程：见 `.agents/skills/` 下的 `simple-cursor-change`、`simple-cursor-verify` 与 `simple-cursor-release`（DSH 以当前工作目录最近的 `.git` 目录作为项目根，需在 `simple-cursor/` 目录内工作才能自动发现这些 skill）
 
 ## 常用命令
 
 ```sh
-npm install          # 首次拉取 @cursor/sdk、schemastery 与宿主 peer @deepseek-ai/dsh-llm
+npm install          # 首次拉取 @cursor/sdk、schemastery 与宿主 peer 依赖（dsh-llm、dsh-credentials）
 npm run check        # 语法检查 + 单元测试 + 打包清单校验（提交前必跑）
 npm test             # 仅运行单元测试
 npm run check:syntax # 仅运行 node --check 语法检查
@@ -25,11 +26,13 @@ node --test --test-name-pattern 'tool' tests/bridge.test.mjs
 
 ## 核心约束
 
+- **宿主版本基线**：仅支持 DSH `^0.3.0-rc.2`（不兼容 0.2.x，旧版停留在 `v1.0.0`）与 Node.js `^24.22.3 || >=26.13.1`（CI 使用 `^24.22.3`）；依赖 `@deepseek-ai/schemastery` 3.20.0，peer 依赖为 `@deepseek-ai/dsh-llm` 与 `@deepseek-ai/dsh-credentials`（均 `^0.3.0-rc.2`）。升级或调整范围前须先核对目标版本的 upgrade guide 并记录 ADR。
 - **插件标识一致**：包名 `dsh-simple-cursor`、patch 行 ID `simple-cursor`、模块加载器 ID `dsh-simple-cursor`、提供方路由 `cursor`、locale 命名空间 `simpleCursor`、设置页分区 ID `simple-cursor`、凭证引用名 `CURSOR_API_KEY`、用量路由 `/api/dsh-simple-cursor/usage`。改动其中任意一项都必须同步其余各处并重新安装。
-- **凭证单一来源**：插件代码只从 `ctx.credentials.resolve('CURSOR_API_KEY')` 读取密钥，不直接读取环境变量、profile 配置或 `~/.cursor/sdk/auth.json`。DSH `credentials` 服务自身的来源优先级（托管文件、环境变量、`.env`）由宿主决定，设置页状态栏通过 `source` 展示当前来源。浏览器端只写不读，`describe` 仅返回 `configured`、`source`、`writable` 与 `masked`；更新密钥后在下一次模型请求时立即生效。
+- **凭证单一来源**：插件代码只从 `ctx.credentials.resolve('CURSOR_API_KEY')` 读取密钥，不直接读取环境变量、profile 配置或 `~/.cursor/sdk/auth.json`。凭据校验统一使用 `@deepseek-ai/dsh-credentials` 导出的 `normalizeApiKey`，不得自行复制校验逻辑。DSH `credentials` 服务自身的来源优先级（托管文件、环境变量、`.env`）由宿主决定，设置页状态栏通过 `source` 展示当前来源。浏览器端只写不读，`describe` 仅返回 `configured`、`source`、`writable` 与 `masked`；更新密钥后在下一次模型请求时立即生效。
 - **工具执行与状态边界**：只将 DSH 传入的自定义工具注册到 SDK 的 `mcp` 组，固定配置 `tools: ['mcp']`、`settingSources: []`、`fs: emptyFs()` 与内存 `LocalAgentStore`，不得放宽。工具统一交由 DSH 执行，插件自身不启用也不执行文件、终端或网页工具，并在释放 agent 时清理对应 `agent-transcripts`。
 - **会话级 Agent 隔离**：每个 `sessionKey`（对 `sessionId` 与 `purpose` 进行 `encodeURIComponent` 转义）同时最多运行一个请求；主对话 `session:<id>` 与后台辅助请求 `purpose:<id>:<purpose>` 严格隔离，绝不共用 agent。槽位仅保存密钥 `sha256` 指纹，遇到历史前缀不一致、切换模型或密钥、空闲/挂起超时或中止时，一律销毁旧实例。
 - **流式输出契约**：`usage` 分块必须在 `finish` 之前发出，`finish` 之后不得再产生任何分块；工具调用的 `arguments` 必须为原始 JSON 字符串；全程响应 `options.signal` 取消信号；队列与挂起工具均有界限与超时限制；异常经脱敏后统一映射为稳定的 `LlmError` 错误码。
+- **系统消息与章节更新**：`transcript.js` 必须按顺序保留所有有效 `system` 消息的文本块与替换/退役通知（逐块去首尾空白、跳过空块，以空行分隔）。前缀不变时，常规追加的系统更新随后缀走 `follow-up`；压缩重建或改写前缀时走 `fresh`；系统更新与待决工具结果同批到达时必须回退 `fresh`，不能跳过更新直接恢复挂起运行。
 - **调用参数校验**：普通对话若传入 `temperature`、`maxTokens` 或非空 `stop`，直接抛出 `UNSUPPORTED_OPTION`；带非空 `purpose` 的辅助请求（如生成会话标题、上下文压缩）按 Cursor 默认参数放行，忽略这些字段。
 - **上下文容量优先取真实档位**：模型目录提供 `context` 参数时，按所选变体的真实容量上报给 DSH；仅当目录未提供该参数时，才使用 `contextWindow` 兜底值（默认 `128000`）。`::context=` 仅作 DSH 模型选择器的内部拼接标识，发往 Cursor SDK 前必须还原为真实模型 ID 与变体参数。
 - **订阅用量脱敏**：由服务端使用已存密钥换取短期令牌并请求用量接口，按密钥 SHA-256 哈希缓存 30 秒（`refresh=1` 跳过缓存）；返回给浏览器的响应仅包含归一化后的百分比与额度字段，绝不回传 API Key、短期令牌或上游原始报文。
@@ -70,6 +73,7 @@ node --test --test-name-pattern 'tool' tests/bridge.test.mjs
 | 凭证读取、设置页保存与清除 | `docs/SECURITY.md` | `tests/adapter.test.mjs`、`tests/client.test.mjs`、`tests/index.test.mjs` | 刷新页面；验证保存/清除在下一次模型请求生效，且响应中不含密钥明文 |
 | 用量路由、`usage.js`、用量面板 UI | `docs/SECURITY.md` | `tests/usage.test.mjs`、`tests/index.test.mjs`、`tests/client.test.mjs` | 重装触发重载或重启 DSH；验证设置页用量展示、手动刷新及脱敏响应 |
 | `sdk.js`、SDK 升级、本地 agent 参数 | `docs/SECURITY.md` | `tests/support.test.mjs`、`tests/bridge.test.mjs` | 升级前核对 `StatsigClient` 禁用遥测/外连、`local.store` / `local.fs` / `agent-transcripts` 行为与原生二进制包变更；重装触发重载或重启 DSH；验证新建 agent 正常且工具仍完全由 DSH 执行 |
+| DSH 升级、宿主 peer 依赖或引擎版本范围调整 | `docs/DEVELOPMENT.md`（DSH 升级核对）、目标版本 upgrade guide | `npm run check`；安装与激活核对 | 先 `npm install`，再重装或重启 DSH；确认 `applied` 且 `warnings=[]`、插件处于激活态且设置页入口正常；真实请求仍待人工确认 |
 | `package.json`、`cordis.patch.yml`、`dsh.client.inject`、`files` | `docs/DEVELOPMENT.md` | `npm run check:pack` | `remove_bundle` → `install_bundle` 并刷新页面（`files` 仅影响打包产物，`link:` 安装不会自动过滤目录）；确认 `applied` 且 `warnings=[]` |
 | `locale/*.json`、`icon.svg` | `docs/DEVELOPMENT.md` | `npm run check:pack` | `link:` 安装直接刷新页面（必要时强制刷新），打包安装需重装；核对中英文插件详情页标题、简介与图标 |
 | 仅文档 / 测试 | 对应文档 | 受影响的检查命令 | 无需重载运行环境 |
@@ -95,5 +99,5 @@ node --test --test-name-pattern 'tool' tests/bridge.test.mjs
 
 ## 设计决策与计划
 
-- 架构、安全、凭证管理、工具边界与测试策略背后的权衡记录在 `docs/decisions/`，阶段性背景记录放在 `docs/plans/`，不要只留在 commit message 里。
+- 架构、安全、凭证管理、工具边界、测试策略与 DSH 兼容性背后的权衡记录在 `docs/decisions/`，阶段性背景记录放在 `docs/plans/`，不要只留在 commit message 里。
 - 当前架构与操作方式以本文件及 `docs/` 根目录文档为准；`docs/plans/` 仅作历史背景参考。

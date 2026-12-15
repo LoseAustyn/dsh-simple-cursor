@@ -17,6 +17,7 @@ npm run check
 - 如果 `npm run check` 已经失败，先记录失败命令与首个报错并停止，不要在坏基线上继续修改代码。
 - 动手前先明确本次改动的影响面与预期效果（模型请求可见 / 设置页可见 / 订阅用量可见 / 仅内部实现）。
 - 涉及凭证解析、用量路由、SDK 工具边界或流式错误处理时，先阅读 `../../../docs/SECURITY.md`；其他模块改动先阅读 `../../../docs/ARCHITECTURE.md`。
+- 涉及 DSH 版本升级、`engines`/peer 依赖范围调整或宿主接口迁移时，先阅读目标版本的 DSH upgrade guide 与 `../../../docs/DEVELOPMENT.md` 的「DSH 升级核对」。
 
 ## 2. 确定归属模块
 
@@ -27,6 +28,7 @@ npm run check
 | 凭证解析、设置页保存与清除 | `adapter.js`（`resolveApiKey`）、`client.js`、`config.js` | `tests/adapter.test.mjs`、`tests/client.test.mjs`、`tests/index.test.mjs` |
 | 订阅用量查询、用量路由、用量面板 UI | `usage.js`、`index.js`、`client.js` | `tests/usage.test.mjs`、`tests/index.test.mjs`、`tests/client.test.mjs` |
 | SDK 调用选项、SDK 版本升级、原生依赖行为 | `sdk.js`、`package.json` | `tests/support.test.mjs`、`tests/bridge.test.mjs` |
+| DSH 升级、宿主 peer 依赖或引擎版本范围调整 | `adapter.js`、`package.json`、`docs/decisions/`、`README.md`、`CHANGELOG.md` | `npm run check`；安装后宿主挂载与发现核对 |
 | 插件清单、patch、locale、图标、打包白名单 | `package.json`、`cordis.patch.yml`、`locale/`、`icon.svg` | `npm run check:pack` |
 | 测试、文档、Skill | `tests/`、`docs/`、`.agents/` | 受影响的检查命令 |
 
@@ -43,6 +45,7 @@ npm run check
 - **模型目录**：有 `context` 参数时优先上报变体真实容量，无该参数时才回退到 `contextWindow`；发往 SDK 前将 `::context=` 内部标识还原为真实模型 ID，并保留变体自带的其他参数与 `maxMode`。
 - **浏览器端**：不读取密钥明文、不自行做服务端鉴权、不直接操作全局 DOM；样式只使用 `--dsw-alias-*` 主题变量；用户可见文案在同一次改动中补齐中英文（含 `README.md` / `README.en.md` 与 `CHANGELOG.md` / `CHANGELOG.en.md`）。
 - **SDK 加载**：保持首次调用时动态导入 `@cursor/sdk`；升级 SDK 版本时需核对回调结构、`run.wait()` 返回值、`local.customTools` 与 `Cursor.models.list`。
+- **DSH 依赖**：`LlmAdapter` / `LlmError` 从 `@deepseek-ai/dsh-llm` 导入，`normalizeApiKey` 从 `@deepseek-ai/dsh-credentials` 导入；升级 DSH 时同步核对宿主导出、`engines` 与 peer 范围，不要通过复制宿主实现来绕开导出变化。
 - **依赖与打包清单**：无明确失败场景不引入新依赖；新增根目录运行时文件时，同步写入 `package.json` 的 `files` 与 `check:syntax`，并用 `npm run check:pack` 核对文件列表。
 
 ## 4. 补充测试

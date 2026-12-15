@@ -32,5 +32,6 @@ Date: YYYY-MM-DD
 - [0005 在服务端查询订阅用量并仅返回脱敏归一化字段](0005-usage-on-host.md)
 - [0006 保持纯 ESM JavaScript、node:test 与边界注入](0006-plain-js-node-test.md)
 - [0007 普通对话拒绝不支持的调用参数，辅助请求使用默认值](0007-unsupported-call-controls.md)
+- [0008 跟随 DSH 0.3.0-rc.2，放弃 DSH 0.2.x 兼容](0008-dsh-0-3-compatibility.md)
 
 新增决定时请同步更新此索引，不要把重要权衡只留在 commit message 或聊天记录里。

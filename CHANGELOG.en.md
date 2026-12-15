@@ -7,6 +7,19 @@ how the project is developed.
 
 [简体中文](CHANGELOG.md)
 
+## [2.0.0] - 2026-12-15
+
+### Changed
+
+- **Breaking: targets DSH 0.3 (`^0.3.0-rc.2`) and drops DSH 0.2.x support.** Raised the Node.js requirement to `^24.22.3 || >=26.13.1` (CI uses `^24.22.3`). Deployments on DSH 0.2.x should stay on [1.0.0](https://github.com/LoseAustyn/dsh-simple-cursor/releases/tag/v1.0.0).
+- **Updated DSH 0.3 credential and package dependencies**: `adapter.js` now imports `normalizeApiKey` from `@deepseek-ai/dsh-credentials` (`^0.3.0-rc.2` added to `peerDependencies`), `@deepseek-ai/dsh-llm` peer range updated to `^0.3.0-rc.2`, and `@deepseek-ai/schemastery` bumped to `3.20.0`.
+- **Support for DSH 0.3 system-prompt section updates**: `transcript.js` renders all surviving system messages and section notices in order (dropping blank blocks and joining blocks with blank lines). Appended section updates continue as `follow-up` turns, while compaction resets, history rewrites, or section updates arriving alongside pending tool results rebuild the full transcript as `fresh`.
+- Updated project documentation and added [ADR 0008](docs/decisions/0008-dsh-0-3-compatibility.md) recording the DSH 0.3 compatibility decision.
+
+### Notes
+
+- Verified plugin loading, config schema registration, and Settings entry mounting on DSH 0.3.0-rc.2. Live Cursor requests, Settings UI interactions, and subscription usage display still require manual verification with a real Cursor account; see `docs/DEVELOPMENT.md` for the checklist.
+
 ## [1.0.0] - 2026-11-27
 
 ### Added

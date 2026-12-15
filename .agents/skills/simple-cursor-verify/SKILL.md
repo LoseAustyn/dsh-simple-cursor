@@ -17,6 +17,7 @@ description: "Use before claiming dsh-simple-cursor work is done, committing, or
 | 订阅用量 | `node --test tests/usage.test.mjs tests/index.test.mjs` | 检查设置页用量卡片、手动刷新与响应脱敏 |
 | 清单、locale、图标 | `npm run check:pack` | `link:` 安装刷新页面（打包安装需重装），检查中英文插件详情页 |
 | SDK 参数或版本升级 | `node --test tests/support.test.mjs tests/bridge.test.mjs` | 重装或重启后验证新建 agent 及工具边界 |
+| DSH 升级、宿主 peer 依赖或引擎范围调整 | `npm run check` | 按 `docs/DEVELOPMENT.md` 的「DSH 升级核对」核对宿主接口并确认插件正常安装激活 |
 | 文档 / Skill | 受影响的检查命令 | 确认相对链接有效、命令可直接复制执行 |
 
 不确定影响面时直接运行 `npm run check`，它涵盖语法检查、全部单元测试和打包清单校验，是提交前的统一入口。

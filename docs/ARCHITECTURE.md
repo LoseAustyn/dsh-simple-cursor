@@ -4,6 +4,8 @@
 
 插件通过官方 `@cursor/sdk` 将个人 Cursor 订阅接入 DSH，作为可选模型提供方。插件本身不接管工作区操作：Cursor 仅负责模型推理与工具调用决策，实际工具执行全部留在 DSH 内完成。
 
+当前基线为 DSH `^0.3.0-rc.2` 与 Node.js `^24.22.3 || >=26.13.1`（见 [ADR 0008](decisions/0008-dsh-0-3-compatibility.md)）。
+
 ## 运行时结构
 
 ```text
@@ -50,7 +52,7 @@ Node 服务端入口（index.js）
 | 文件 | 对外契约 | 职责边界 |
 |---|---|---|
 | `index.js` | 导出 `name`、`inject=['llm']`、`Config`、`apply(ctx, config)`；通过 `ctx.effect` 注册 `cursor` 适配器并在卸载时释放 `bridge`；`connection` 可用时挂载用量路由；通过 `attachments.readImage` 读取图片 | 不实现流式分块协议，不直接保存或缓存密钥，不执行工具 |
-| `adapter.js` | `CursorAdapter extends LlmAdapter`，实现 `providerInfo`、`listModels`、`resolveModel`、`stream`；导出 `resolveApiKey` | 不直接调用 SDK，不维护会话级 agent，不解析 SDK 流回调 |
+| `adapter.js` | `CursorAdapter extends LlmAdapter`（`@deepseek-ai/dsh-llm`），实现 `providerInfo`、`listModels`、`resolveModel`、`stream`；导入 `@deepseek-ai/dsh-credentials` 的 `normalizeApiKey` 并导出 `resolveApiKey` | 不直接调用 SDK，不维护会话级 agent，不解析 SDK 流回调 |
 | `catalog.js` | 60 秒目录缓存、`toModelInfo(s)`、`contextOf`、`reasoningOf`、`modelSelection`、`modelRouteOf`、`contextModelId`、`contextTokensOf` 及离线兜底模型 | 纯函数与内存缓存模块；不依赖 `ctx`、HTTP、凭证服务或 SDK |
 | `bridge.js` | 会话级 agent 生命周期管理、`fresh`/`follow-up`/`tools` 决策、工具调用挂起与恢复、队列消费、中途取消与统一释放 | 不读取凭证、不拉取模型目录、不接触路由或 DOM |
 | `transcript.js` | `canonicalMessages`、`classify`、`renderTranscript`、`withSystemPrompt`、`toolResultPayload` | 纯数据转换模块；不依赖网络、SDK 对象或 `ctx` |
@@ -65,7 +67,7 @@ Node 服务端入口（index.js）
 | `tests/*.test.mjs` | 基于 `node:test` 的离线行为测试（规范见 `tests/AGENTS.md`） | 不连接真实 Cursor、外网、浏览器或运行中的 DSH |
 | `locale/*.json` | 插件详情页标题 `meta.title` 与简介 `meta.description` | 不存放设置页运行时文案 |
 | `cordis.patch.yml` | 声明 `id: simple-cursor` / `name: dsh-simple-cursor` 插件挂载项 | 不存放配置默认值 |
-| `package.json` | 包清单、检查脚本、`files`、`dsh` 字段、引擎约束与依赖声明 | 不含业务逻辑 |
+| `package.json` | 包清单、检查脚本、`files`、`dsh` 字段、引擎约束与依赖声明（含 `@deepseek-ai/dsh-llm` / `@deepseek-ai/dsh-credentials` peer） | 不含业务逻辑 |
 
 ## 核心请求流程
 
@@ -83,7 +85,7 @@ Node 服务端入口（index.js）
    - `fresh`：销毁已有旧会话（如有），确保 `cwd` 目录存在，调用 `Agent.create` 新建实例，将完整对话历史拼成单条用户消息发送。
    - `follow-up`：槽位处于 `idle`、历史前缀指纹完全一致，且新增后缀仅含 `user` / `developer` / `system` 消息时，仅发送新增后缀。
    - `tools`：槽位处于 `holding` 且新增后缀恰好对应全部挂起的工具调用结果时，兑现挂起的 Promise，唤醒同一次运行继续输出。
-4. `start()` 拼装提示词（仅当一次性辅助调用传入 `options.system` 时将其前置到正文开头），通过 `loadImage` 加载图片字节，再调用 `agent.send({ text, images, model, tools }, listeners)` 将增量文本、思考过程和工具调用推入有序队列。
+4. `start()` 将消息历史按角色渲染为单条用户消息（仅当一次性辅助调用传入 `options.system` 时将其前置到正文开头），通过 `loadImage` 加载图片字节，再调用 `agent.send({ text, images, model, tools }, listeners)` 将增量文本、思考过程和工具调用推入有序队列。
 5. `consume()` 从队列消费事件并产出 DSH `StreamChunk`：
    - 文本与思考块依次发出 `block-start`、增量 `*-delta`，切换类型或收尾时发出 `block-end`。
    - 工具调用先进入缓冲区，在最后一次回调后静默 30 ms（`TOOL_BATCH_MS`）合并为同一批次统一发出 `block-start`、`tool-call-delta`、`block-end` 与 `finish { kind: 'tool-calls' }`，同时将会话置为 `holding`。
@@ -123,7 +125,7 @@ purpose:<sessionId>:<purpose>       # 后台辅助请求（会话标题、上下
 
 ```text
 System:
-…                         # 仅在一次性调用显式传入 options.system 时前置
+…                         # 消息历史中的 system 消息，或一次性 options.system 前置
 
 User:
 …
@@ -138,6 +140,14 @@ Tool result (call-1):
 历史中的工具调用渲染为 `[tool call <name> <id>]` 加参数文本；图片在正文中记为 `[image N]` 占位，原始字节通过 `images` 数组传给 SDK（已卸载的图片记为 `[image offloaded: <name>]`）。
 
 插件自身不对对话历史做截断，上下文压缩完全由 DSH 根据 `resolveModel` 返回的 `context.contextWindow` 触发；压缩完成后因前缀指纹变化会自动走 `fresh` 将压缩后的新上下文传给新 agent。
+
+### 系统提示词与 DSH 0.3 章节更新
+
+DSH 0.3 起，`system/message` 改为下发章节增量更新（`source.sections`、`source.reset` / `complete` 及替换、退役通知），不再发送整段提示词。插件不直接消费 `system/message`，而是读取每次模型请求传入的 `messages` 中仍存活的 `system` 消息。
+
+`transcript.js` 按顺序渲染这些 `system` 消息：对每条消息仅取 `type: 'text'` 块，逐块去除首尾空白并跳过空块（保留块内空白），以空行（`\n\n`）连接后置于 `System:` 标签下；若无非空文本块则整条省略。渲染时不区分章节正文与替换/退役通知。一次性辅助调用的 `options.system` 仍由 `withSystemPrompt` 前置在正文开头。
+
+续接仍由前缀指纹决定：常规追加的系统更新在前缀未变、后缀仅含 `user`/`developer`/`system` 消息时走 `follow-up`；压缩重建系统头或改写历史则走 `fresh` 重建完整转录。若同一请求同时携带待决工具结果与新增系统更新，因 `isToolSuffix` 拒绝 `system` 消息且 `pendingIds` 非空，`classify` 会回退为 `fresh`，防止在未送达更新的情况下恢复挂起的运行。
 
 ## 模型目录与变体解析
 
@@ -180,8 +190,10 @@ API Key 唯一读取路径为 `ctx.credentials.resolve('CURSOR_API_KEY')`：
 设置页输入 → ctx.remote.credentials.set("CURSOR_API_KEY", value)
            → DSH 凭证存储
            → 每次请求实时调用 ctx.credentials.resolve("CURSOR_API_KEY")
-           → normalizeApiKey() 去除首尾空白并拦截非法 HTTP Header 字符
+           → normalizeApiKey()（@deepseek-ai/dsh-credentials）去除首尾空白并拦截非法 HTTP Header 字符
 ```
+
+`normalizeApiKey` 自 DSH 0.3 起由 `@deepseek-ai/dsh-credentials` 导出（`@deepseek-ai/dsh-llm` 与 `@deepseek-ai/dsh-credentials` 均为插件声明的宿主 peer 依赖）。
 
 `Config` Schema 不设密钥字段，`resolveConfig` 显式拒绝 `apiKey`、`apiKeyEnv` 等未知配置项。凭证服务缺失、未配置或格式非法时分别抛出 `MISSING_CREDENTIAL` 或 `INVALID_CREDENTIAL`，引导用户前往「更多 → 设置 → Cursor」。
 

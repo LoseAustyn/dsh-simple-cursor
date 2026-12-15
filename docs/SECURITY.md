@@ -41,7 +41,7 @@ credentials.resolve("CURSOR_API_KEY") ──► Cursor 上游服务
 1. **单一读取入口**：服务端统一通过 `ctx.credentials.resolve('CURSOR_API_KEY')` 实时获取密钥，每次请求动态读取，不落盘，仅在当次请求与活跃 SDK agent 生命周期内驻留（`bridge` 会话槽位仅保存密钥的 `sha256` 指纹用于轮换比对）。
 2. **禁止旁路配置**：严禁新增 `process.env`、`Config.apiKey`、`Config.apiKeyEnv`、SDK 本地登录文件读取或硬编码密钥。`Config` Schema 仅保留 `cwd` 与 `contextWindow`，`resolveConfig` 显式拒绝任何未知字段，并校验 `cwd` 必须为非符号链接、当前用户所有且不属于系统目录或敏感凭证目录（如 `~/.ssh`、`~/.dsh`、`~/.cursor`、`~/.config` 等）。
 3. **前端只写不读**：`client.js` 仅调用 `credentials.describe`、`set` 与 `unset`，无法读回密钥明文；输入框固定配置 `type="password"`、`autoComplete="off"` 与 `spellCheck={false}`，保存成功后立即清空输入状态；卸载时自动中止未完成的用量请求，并使用请求代际号防止过期响应覆盖当前视图。
-4. **严禁回显泄露**：报错文本、终端日志与 HTTP 响应体中不得包含原始 API Key 或短期访问令牌。`normalizeApiKey` 在校验失败时仅提示「包含无法放入 HTTP 请求头的字符」，绝不拼接原值；`sanitizeErrorMessage` 会对上游错误信息中的 `Bearer` 令牌、密钥字面量、URL 查询参数与控制字符做脱敏并限制长度。
+4. **严禁回显泄露**：报错文本、终端日志与 HTTP 响应体中不得包含原始 API Key 或短期访问令牌。`normalizeApiKey`（来自 `@deepseek-ai/dsh-credentials`）在校验失败时仅提示「包含无法放入 HTTP 请求头的字符」，绝不拼接原值；`sanitizeErrorMessage` 会对上游错误信息中的 `Bearer` 令牌、密钥字面量、URL 查询参数与控制字符做脱敏并限制长度。
 5. **轮换即时生效**：更新密钥后下一次模型请求即读取新值；`bridge` 检测到 `session.apiKeyFingerprint` 变更时会立即销毁旧的本地 agent 实例。
 6. **空值按缺失或非法处理**：空白字符串会被 `normalizeApiKey` 拦截并归类为 `INVALID_CREDENTIAL`，不允许用占位符绕过凭证检查。
 
@@ -86,7 +86,7 @@ GET /api/dsh-simple-cursor/usage?refresh=1  # 跳过缓存重新查询（最小�
 
 当用户主动选择 `Cursor` 作为模型提供方并发起对话时，以下内容会通过加密连接发送至 Cursor 后端（默认 `https://api2.cursor.sh`）：
 
-- 对话消息记录（首轮或重建实例时发送完整可见历史，`follow-up` 阶段仅发送新增消息）及一次性系统提示词（拼入用户消息正文）。
+- 对话消息记录（首轮或重建实例时发送完整可见历史，`follow-up` 阶段仅发送新增消息），其中包含当前生效的系统提示词与 DSH 0.3 章节更新通知，以及拼入用户消息正文的一次性系统提示词。
 - 当前会话可用的 DSH 工具名称、描述、参数 Schema，以及工具执行完毕后返回的文本或图片结果。
 - 消息中附带的图片字节（通过宿主 `attachments` 服务读取）及所选模型变体参数。
 - **SDK 伴随元信息与遥测**（`@cursor/sdk@1.4.2` 内置行为）：
@@ -120,3 +120,4 @@ GET /api/dsh-simple-cursor/usage?refresh=1  # 跳过缓存重新查询（最小�
 - `tests/bridge.test.mjs` 持续覆盖 `holding` 阶段取消、空闲过期、重复 `toolCallId` 拒绝、挂起超时、`sessionKey` 转义与密钥指纹轮换。
 - `tests/client.test.mjs` 持续验证密码框属性（含 `spellCheck={false}`）、无 HTML/存储注入点、保存清空草稿、卸载取消请求及过期响应防护。
 - 升级 `@cursor/sdk` 版本前，必须核对：1) `StatsigClient` 仍保持 `disableLogging: true`、`disableStorage: true` 与 `preventAllNetworkTraffic: true`；2) `local.store` 与 `local.fs: emptyFs()` 行为及 `agent-transcripts` 目录布局未变化；3) 遥测与 `request-context` 字段范围；4) 原生二进制包版本与哈希校验。
+- 升级 DSH 版本或调整宿主依赖时，核对 `normalizeApiKey` 导入路径与 `system/message` 约定，确保脱敏规则与出站内容说明仍然成立（见 [ADR 0008](decisions/0008-dsh-0-3-compatibility.md)）。

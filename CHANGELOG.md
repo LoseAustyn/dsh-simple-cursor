@@ -6,6 +6,19 @@
 
 [English](CHANGELOG.en.md)
 
+## [2.0.0] - 2026-12-15
+
+### 变更
+
+- **破坏性变更：跟进 DSH 0.3，不再兼容 DSH 0.2.x**。`engines.dsh` 调整为 `^0.3.0-rc.2`，Node.js 要求同步提升至 `^24.22.3 || >=26.13.1`（CI 使用 `^24.22.3`）；仍停留在 DSH 0.2.x 的部署请继续使用 [1.0.0](https://github.com/LoseAustyn/dsh-simple-cursor/releases/tag/v1.0.0)。
+- **适配 DSH 0.3 凭证与依赖包**：`adapter.js` 改为从 `@deepseek-ai/dsh-credentials` 导入 `normalizeApiKey`，并新增 `@deepseek-ai/dsh-credentials`（`^0.3.0-rc.2`）为 peer 依赖；`@deepseek-ai/dsh-llm` 更新为 `^0.3.0-rc.2`，`@deepseek-ai/schemastery` 升至 `3.20.0`。
+- **支持 DSH 0.3 系统提示词章节更新**：`transcript.js` 按顺序保留并渲染所有有效系统消息与章节通知（跳过空白块、块间以空行分隔）；常规追加的系统章节更新继续走 `follow-up` 增量发送，压缩重置、历史改写或与待决工具结果同批出现时自动以 `fresh` 重建完整上下文。
+- 更新项目文档与开发指南以反映 DSH 0.3 兼容性决策（详见 [ADR 0008](docs/decisions/0008-dsh-0-3-compatibility.md)）。
+
+### 说明
+
+- 已在 DSH 0.3.0-rc.2 确认插件可正常加载启用，设置面板与配置 Schema 注册正常；真实 Cursor 请求、设置页交互与订阅用量展示仍需在接入真实账号后人工确认，检查项见 `docs/DEVELOPMENT.md`。
+
 ## [1.0.0] - 2026-11-27
 
 ### 新增

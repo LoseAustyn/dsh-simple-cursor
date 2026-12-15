@@ -7,6 +7,8 @@ import { describe, it } from 'node:test'
 import { createBridge, sessionKey } from '../bridge.js'
 
 const user = (text) => ({ role: 'user', content: [{ type: 'text', text }] })
+const assistant = (text) => ({ role: 'assistant', content: [{ type: 'text', text }] })
+const textBlock = (text) => ({ type: 'text', text })
 const usage = {
   inputTokens: 4,
   outputTokens: 2,
@@ -217,6 +219,94 @@ describe('bridge', () => {
     client.agents[1].sends[0].run.finish({ status: 'finished', result: 'new', usage })
     await collected2
     await bridge.dispose()
+  })
+
+  it('sends an appended section update to the existing agent and rebuilds on a compaction reset', async () => {
+    const initialSystem = {
+      id: 'system-initial',
+      role: 'system',
+      content: [textBlock('Stable instructions.'), textBlock('Directory: /first')],
+      source: {
+        kind: 'system-prompt',
+        sections: [
+          { name: 'stable', order: 1, state: 'active', contentIndex: 0 },
+          { name: 'directory', order: 2, state: 'active', contentIndex: 1 },
+        ],
+      },
+    }
+    const directoryUpdate = {
+      id: 'system-update-1',
+      role: 'system',
+      content: [
+        textBlock('The following replaces the earlier instructions from directory.'),
+        textBlock('Directory: /second'),
+      ],
+      source: {
+        kind: 'system-prompt',
+        sections: [{ name: 'directory', order: 2, state: 'active', contentIndex: 1, noticeIndex: [0] }],
+      },
+    }
+    const compactedSystem = {
+      id: 'system-compacted',
+      role: 'system',
+      content: [textBlock('Compacted instructions.')],
+      source: {
+        kind: 'system-prompt',
+        sections: [{ name: 'stable', order: 1, state: 'active', contentIndex: 0 }],
+        reset: true,
+      },
+    }
+    const { bridge, client } = harness()
+    const firstRequest = [initialSystem, user('first')]
+    const iter = bridge.stream(request(firstRequest), extras)[Symbol.asyncIterator]()
+    const collected = collect(iter)
+    await waitFor(() => client.agents[0]?.sends.length === 1)
+    assert.equal(
+      client.agents[0].sends[0].message.text,
+      'System:\nStable instructions.\n\nDirectory: /first\n\nUser:\nfirst',
+    )
+    client.agents[0].sends[0].listeners.onText('answer')
+    client.agents[0].sends[0].run.finish({ status: 'finished', result: 'answer', usage })
+    await collected
+
+    const followUp = [
+      ...firstRequest,
+      assistant('answer'),
+      directoryUpdate,
+      user('next'),
+    ]
+    const iter2 = bridge.stream(request(followUp), extras)[Symbol.asyncIterator]()
+    const collected2 = collect(iter2)
+    await waitFor(() => client.agents[0].sends.length === 2)
+    assert.equal(client.agents.length, 1)
+    assert.equal(client.agents[0].disposed, false)
+    const followSend = client.agents[0].sends[1]
+    assert.equal(
+      followSend.message.text,
+      'System:\nThe following replaces the earlier instructions from directory.\n\nDirectory: /second\n\nUser:\nnext',
+    )
+    followSend.listeners.onText('ok')
+    followSend.run.finish({ status: 'finished', result: 'ok', usage })
+    await collected2
+
+    const compacted = [
+      compactedSystem,
+      user('Summary of earlier turns.'),
+      user('continue'),
+    ]
+    const iter3 = bridge.stream(request(compacted), extras)[Symbol.asyncIterator]()
+    const collected3 = collect(iter3)
+    await waitFor(() => client.agents.length === 2 && client.agents[1].sends.length === 1)
+    assert.equal(client.agents[0].disposed, true)
+    assert.equal(
+      client.agents[1].sends[0].message.text,
+      'System:\nCompacted instructions.\n\nUser:\nSummary of earlier turns.\n\nUser:\ncontinue',
+    )
+    client.agents[1].sends[0].listeners.onText('done')
+    client.agents[1].sends[0].run.finish({ status: 'finished', result: 'done', usage })
+    await collected3
+    await bridge.dispose()
+    assert.equal(client.agents[1].disposed, true)
   })
 
   it('keeps an auxiliary request off the conversation agent', async () => {

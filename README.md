@@ -1,7 +1,7 @@
 # 简单 Cursor（Simple Cursor）
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
-[![支持的 DSH 版本: 0.2.2-rc.4+](https://img.shields.io/badge/DSH-0.2.2--rc.4%2B-4d6bfe)](https://www.npmjs.com/package/@deepseek-ai/dsh?activeTab=versions)
+[![支持的 DSH 版本: 0.3.0-rc.2+](https://img.shields.io/badge/DSH-0.3.0--rc.2%2B-4d6bfe)](https://www.npmjs.com/package/@deepseek-ai/dsh?activeTab=versions)
 [![开放插件市场](https://img.shields.io/endpoint?url=https%3A%2F%2Fdshopen.org%2Fbadge%2Fdsh-simple-cursor.json)](https://dshopen.org/zh/plugins/dsh-simple-cursor/)
 
 [English](README.en.md)
@@ -16,7 +16,8 @@
 
 ## 安装
 
-本插件依赖 `@cursor/sdk` 与 `@deepseek-ai/schemastery`，安装前需先在插件目录拉取依赖：
+- **环境要求**：Node.js `^24.22.3 || >=26.13.1`、DSH `^0.3.0-rc.2`（不再兼容 DSH 0.2.x；仍在使用 0.2.x 的环境请停留于 [1.0.0](https://github.com/LoseAustyn/dsh-simple-cursor/releases/tag/v1.0.0)）。
+- **安装依赖**：本插件依赖 `@cursor/sdk` 与 `@deepseek-ai/schemastery`（宿主 peer 依赖为 `@deepseek-ai/dsh-llm` 与 `@deepseek-ai/dsh-credentials`），安装前需先在插件目录拉取依赖：
 
 ```sh
 cd /path/to/simple-cursor
@@ -66,8 +67,9 @@ npm install
 ### 会话续接与工具往返
 
 - **会话级本地 Agent**：每个 DSH 会话在内存中维护独立的本地 Cursor agent。发起工具调用时，当前 Cursor 运行保持挂起，交由 DSH 执行工具并把结果送回同一次运行，直到模型完成整轮回复。
-- **按历史指纹续接**：连续对话时只发送新增的用户消息；当会话发生上下文压缩、回退或历史改写时，自动重建新 agent 并传入最新完整对话记录。
+- **按历史指纹续接**：连续对话时只发送新增消息；当会话发生上下文压缩、回退或历史改写时，自动重建新 agent 并传入最新完整对话记录。
 - **辅助请求隔离**：自动生成会话标题、上下文压缩等带 `purpose` 标记的后台请求使用独立 agent，不会混入当前主对话。
+- **系统提示词章节更新**：支持 DSH 0.3 按章节增量的系统提示词更新；常规追加的章节更新随当轮消息续接，发生压缩重置或历史改写时自动重建完整上下文。
 
 ## 使用限制
 
@@ -104,7 +106,7 @@ npm install
 常用开发命令（CI 执行同一套检查）：
 
 ```sh
-npm install      # 首次拉取 @cursor/sdk、schemastery 与 peer 依赖
+npm install      # 首次拉取 @cursor/sdk、schemastery 与宿主 peer 依赖
 npm run check    # 语法检查 + 单元测试 + npm pack 清单校验
 npm test         # 仅运行单元测试（离线运行，不访问 Cursor 服务）
 ```

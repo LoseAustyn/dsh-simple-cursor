@@ -253,3 +253,137 @@ describe('queue bounds', () => {
     await assert.rejects(queue.next(), (error) => error.code === 'TRANSPORT')
   })
 })
+
+// The plugin manifest must not add a semver dependency just for these checks,
+// so this local subset covers the caret and comparator forms the manifest uses.
+
+/** Parse a `major[.minor[.patch]][-prerelease]` version for manifest range checks. */
+function parseVersion(text) {
+  const match = /^(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?$/.exec(text.trim())
+  if (match === null) throw new Error(`unsupported version "${text}"`)
+  return {
+    parts: [Number(match[1]), Number(match[2] ?? 0), Number(match[3] ?? 0)],
+    prerelease: match[4] === undefined ? [] : match[4].split('.'),
+  }
+}
+
+/** Compare two parsed versions using semver precedence. */
+function compareVersions(left, right) {
+  for (let index = 0; index < 3; index += 1) {
+    if (left.parts[index] !== right.parts[index]) return left.parts[index] < right.parts[index] ? -1 : 1
+  }
+  if (left.prerelease.length === 0 || right.prerelease.length === 0) {
+    if (left.prerelease.length === right.prerelease.length) return 0
+    return left.prerelease.length === 0 ? 1 : -1
+  }
+  for (let index = 0; index < Math.max(left.prerelease.length, right.prerelease.length); index += 1) {
+    const a = left.prerelease[index]
+    const b = right.prerelease[index]
+    if (a === undefined) return -1
+    if (b === undefined) return 1
+    if (a === b) continue
+    const aNumeric = /^\d+$/.test(a)
+    const bNumeric = /^\d+$/.test(b)
+    if (aNumeric && bNumeric) return Number(a) < Number(b) ? -1 : 1
+    if (aNumeric !== bNumeric) return aNumeric ? -1 : 1
+    return a < b ? -1 : 1
+  }
+  return 0
+}
+
+/** Expand one range term into ordinary comparators, covering the manifest's caret and comparator forms. */
+function comparatorsOf(term) {
+  if (term.startsWith('^')) {
+    const base = parseVersion(term.slice(1))
+    const [major, minor, patch] = base.parts
+    const upper = major > 0 ? [major + 1, 0, 0] : minor > 0 ? [0, minor + 1, 0] : [0, 0, patch + 1]
+    return [
+      { operator: '>=', version: base },
+      { operator: '<', version: { parts: upper, prerelease: ['0'] } },
+    ]
+  }
+  const operator = ['>=', '<=', '>', '<', '='].find((candidate) => term.startsWith(candidate)) ?? '='
+  const literal = operator === '=' ? term.replace(/^=/, '') : term.slice(operator.length)
+  return [{ operator, version: parseVersion(literal) }]
+}
+
+/** Evaluate one comparator against a parsed target version. */
+function comparatorHolds(comparator, target) {
+  const order = compareVersions(target, comparator.version)
+  switch (comparator.operator) {
+    case '>=': return order >= 0
+    case '<=': return order <= 0
+    case '>': return order > 0
+    case '<': return order < 0
+    default: return order === 0
+  }
+}
+
+/**
+ * Whether `version` satisfies a range, including npm's rule that a prerelease
+ * only matches a comparator set naming a prerelease of the same version.
+ * Supports the subset the plugin manifest declares: carets, comparators, and
+ * `||` alternatives.
+ */
+function satisfiesRange(range, version) {
+  const target = parseVersion(version)
+  return range.split('||').some((alternative) => {
+    const comparators = alternative.trim().split(/\s+/).filter(Boolean).flatMap(comparatorsOf)
+    if (comparators.length === 0 || !comparators.every((comparator) => comparatorHolds(comparator, target))) return false
+    if (target.prerelease.length === 0) return true
+    return comparators.some((comparator) => comparator.version.prerelease.length > 0
+      && comparator.version.parts.every((part, index) => part === target.parts[index]))
+  })
+}
+
+const manifest = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+
+describe('plugin manifest', () => {
+  it('targets the 2.0.0 release line on DSH 0.3', () => {
+    assert.equal(manifest.version, '2.0.0')
+    const range = manifest.engines?.dsh
+    assert.equal(typeof range, 'string', 'engines.dsh must declare the supported DSH range')
+    // 0.3.0-rc.2 is the compatibility baseline; the DSH 0.2 line is unsupported.
+    for (const version of ['0.3.0-rc.2', '0.3.0', '0.3.1']) {
+      assert.equal(satisfiesRange(range, version), true, `engines.dsh should accept ${version}`)
+    }
+    for (const version of ['0.2.2-rc.5', '0.2.2', '0.3.0-rc.1', '0.4.0']) {
+      assert.equal(satisfiesRange(range, version), false, `engines.dsh should reject ${version}`)
+    }
+  })
+
+  it('requires the Node.js engine range DSH 0.3 supports', () => {
+    const range = manifest.engines?.node
+    assert.equal(typeof range, 'string', 'engines.node must declare the supported Node.js range')
+    // Matches the `^24.22.3 || >=26.13.1` range DSH 0.3 requires.
+    for (const version of ['24.22.3', '24.23.0', '26.13.1', '27.0.0']) {
+      assert.equal(satisfiesRange(range, version), true, `engines.node should accept ${version}`)
+    }
+    for (const version of ['22.13.0', '24.22.2', '25.0.0', '26.13.0']) {
+      assert.equal(satisfiesRange(range, version), false, `engines.node should reject ${version}`)
+    }
+  })
+
+  it('declares both DSH 0.3 host packages as peer dependencies', () => {
+    const peers = manifest.peerDependencies ?? {}
+    // DSH 0.3 moved normalizeApiKey to dsh-credentials, so both peers are required.
+    for (const name of ['@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-credentials']) {
+      const range = peers[name]
+      assert.equal(typeof range, 'string', `${name} must be a peer dependency`)
+      assert.equal(satisfiesRange(range, '0.3.0-rc.2'), true, `${name} should accept DSH 0.3.0-rc.2`)
+      assert.equal(satisfiesRange(range, '0.3.0'), true, `${name} should accept DSH 0.3.0`)
+      assert.equal(satisfiesRange(range, '0.2.2-rc.5'), false, `${name} should reject DSH 0.2.2-rc.5`)
+      assert.equal(satisfiesRange(range, '0.4.0'), false, `${name} should stay on the DSH 0.3 line`)
+    }
+  })
+
+  it('injects the DSH 0.3 client packages its web UI uses', () => {
+    const inject = manifest.dsh?.client?.inject
+    assert.ok(Array.isArray(inject), 'dsh.client.inject must be an array')
+    assert.deepEqual([...inject].sort(), [
+      '@deepseek-ai/dsh-api-remotes',
+      '@deepseek-ai/dsh-client-locale',
+      '@deepseek-ai/dsh-client-ui-slots',
+    ])
+  })
+})

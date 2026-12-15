@@ -3,7 +3,8 @@
  * Call controls the agent API does not accept fail the request.
  */
 
-import { LlmAdapter, LlmError, normalizeApiKey } from '@deepseek-ai/dsh-llm'
+import { normalizeApiKey } from '@deepseek-ai/dsh-credentials'
+import { LlmAdapter, LlmError } from '@deepseek-ai/dsh-llm'
 
 import {
   FALLBACK_MODELS, contextOf, contextTokensOf, createCatalog, modelRouteOf, modelSelection, reasoningOf, toModelInfo, toModelInfos,

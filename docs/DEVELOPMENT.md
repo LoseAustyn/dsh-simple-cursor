@@ -4,10 +4,16 @@
 
 ## 环境要求
 
-- **Node.js**：`>=22.13`（见 `package.json` 的 `engines.node`，CI 使用 24.x）。
-- **DSH 版本**：`>=0.2.2-rc.4 <0.3.0`（见 `engines.dsh`）。若宿主升级超出此范围，需先评估兼容性并记录决策，不要直接放宽版本号。
-- **安装依赖**：本插件依赖 `@cursor/sdk`、`@deepseek-ai/schemastery` 以及 peer 依赖 `@deepseek-ai/dsh-llm`，首次拉取仓库后必须先执行 `npm install`。
+- **Node.js**：`^24.22.3 || >=26.13.1`（见 `package.json` 的 `engines.node`，与 DSH 0.3 一致；CI 使用 `^24.22.3`）。
+- **DSH 版本**：`^0.3.0-rc.2`（见 `engines.dsh`，不再兼容 DSH 0.2.x；仍使用 0.2.x 的环境请停留于 [1.0.0](https://github.com/LoseAustyn/dsh-simple-cursor/releases/tag/v1.0.0)）。宿主升级超出此范围时，需先评估兼容性并记录决策，不要直接放宽版本号。
+- **安装依赖**：本插件依赖 `@cursor/sdk`、`@deepseek-ai/schemastery` 以及宿主 peer 依赖 `@deepseek-ai/dsh-llm`、`@deepseek-ai/dsh-credentials`，首次拉取仓库后必须先执行 `npm install`。
 - **修改位置**：Profile 通过 `link:` 指向本地插件目录，日常开发请直接在源码仓库内修改，不要直接编辑 `~/.dsh/profiles/web` 下的文件。
+
+## DSH 升级核对
+
+升级宿主版本前先查阅目标版本的 upgrade guide，逐项核对插件依赖的宿主接口：`LlmAdapter` / `LlmError` 与 `GenerateOptions`（`@deepseek-ai/dsh-llm`）、`normalizeApiKey`（`@deepseek-ai/dsh-credentials`）、`ctx.credentials`、`connection.fetch.register`、`settings.section` 槽位以及 `system/message` 约定。如有变化，同步更新 `engines`、peer 依赖范围、CI Node 版本与相关文档，并在 `docs/decisions/` 记录兼容性决策（DSH 0.3 适配见 [ADR 0008](decisions/0008-dsh-0-3-compatibility.md)）。
+
+升级后在目标 DSH 中重新安装或重启，确认插件正常激活、配置 Schema 与设置页入口可用，再按下方清单完成人工验收。
 
 ## Skill 自动发现说明
 
@@ -16,7 +22,7 @@ DSH 会以当前会话工作目录最近的 `.git` 祖先目录作为项目根�
 ## 常用命令
 
 ```sh
-npm install          # 首次安装 @cursor/sdk、schemastery 与 peer 依赖
+npm install          # 首次安装 @cursor/sdk、schemastery 与宿主 peer 依赖
 npm run check        # 语法检查 + 全部单测 + 打包清单校验（提交前统一入口）
 npm test             # 仅运行单元测试
 npm run check:syntax # 仅运行 node --check 语法检查
@@ -48,7 +54,7 @@ CI 与本地提交执行同一条 `npm run check`。所有单元测试完全离�
 | `client.js` | 刷新浏览器页面即可（`pnpm run dev:web` 仅构建 DSH 自身前端包，不处理本插件单文件模块） | 打开「更多 → 设置 → Cursor」，验证保存/清除密钥与用量刷新 |
 | `package.json`、`cordis.patch.yml`、`dsh.client.inject` | 执行 `remove_bundle` → `install_bundle` 后刷新浏览器页面，或重启 DSH | `install_bundle` 返回 `applied` 且 `warnings=[]`；检查插件列表与设置导航 |
 | `locale/*.json`、`icon.svg` | `link:` 安装下刷新浏览器页面即可（命中缓存时强制刷新）；若为打包副本安装则需重装 | 切换中英文界面，检查插件详情页标题、简介与图标 |
-| `package.json` 依赖或 `@cursor/sdk` 版本 | 先在插件目录执行 `npm install`，再按上法重装或重启 DSH | 确认启动无模块解析报错，并跑通一次真实模型请求 |
+| `package.json` 依赖项、宿主 peer 依赖、`engines` 或 `@cursor/sdk` 版本 | 先在插件目录执行 `npm install`；DSH/Node 版本范围或 peer 变更按上法重装或重启 DSH | 确认启动无模块解析报错、插件为 active，并跑通一次真实模型请求 |
 | `tests/`、`docs/`、`.agents/` | 不参与运行时，无需重载 | 运行对应的测试或检查命令 |
 
 注意：服务端代码修改后，单元测试通过仅代表磁盘源码逻辑正确，运行中的 DSH 进程仍持有旧模块，务必执行重装重载或重启后再做页面验证。
@@ -114,7 +120,9 @@ CI 与本地提交执行同一条 `npm run check`。所有单元测试完全离�
 
 ## 常见问题排查
 
-- **`npm run check` 提示找不到 `@deepseek-ai/dsh-llm` 或 `@cursor/sdk`**：先在插件目录运行 `npm install` 安装依赖及平台对应的原生可选包。
+- **`npm run check` 提示找不到 `@deepseek-ai/dsh-llm`、`@deepseek-ai/dsh-credentials` 或 `@cursor/sdk`**：先在插件目录运行 `npm install` 安装依赖及平台对应的原生可选包。
+- **安装时提示插件与宿主版本不兼容（如 `incompatible-version`）**：确认运行中的 DSH 为 0.3.0-rc.2 或后续 0.3.x，且 Node.js 满足 `^24.22.3 || >=26.13.1`；DSH 0.2.x 环境请改用 [1.0.0](https://github.com/LoseAustyn/dsh-simple-cursor/releases/tag/v1.0.0)。
+- **启动报 `normalizeApiKey` 未定义或无法从 `@deepseek-ai/dsh-llm` 导入**：DSH 0.3 起该函数改由 `@deepseek-ai/dsh-credentials` 导出；先在插件目录运行 `npm install`，再重装或重启 DSH 以加载新版 `adapter.js`。
 - **模型选择器只剩 `Composer 2.5` 与 `Auto`**：尚未保存密钥、网络无法连接 Cursor 或密钥失效；查看服务端终端输出的一次性警告定位原因。
 - **设置页提示「这个部署没有可用的凭证服务」**：当前 profile 未启用 `credentials` 服务或其 Remote 通道不可用；检查宿主 profile 配置，不要通过改代码读环境变量绕过。
 - **设置页提示「当前部署无法读取订阅用量」或报 `HTTP 404`**：前者通常因缺少 `connection` 服务；后者说明服务端尚未加载最新代码，按上表执行 `remove_bundle` → `install_bundle` 或重启 DSH。
@@ -132,4 +140,4 @@ CI 与本地提交执行同一条 `npm run check`。所有单元测试完全离�
 
 ## 发布说明
 
-完整发版流程见 `.agents/skills/simple-cursor-release/SKILL.md`。变更日志同步维护在 `CHANGELOG.md`（中文）与 `CHANGELOG.en.md`（英文），说明文档同步维护在 `README.md` 与 `README.en.md`。当前包保持 `private: true`，通过本地目录安装；升版时修改 `package.json`，同步更新 `package-lock.json` 根版本与双语变更日志，再运行 `npm run check` 验证。
+完整发版流程见 `.agents/skills/simple-cursor-release/SKILL.md`。变更日志同步维护在 `CHANGELOG.md`（中文）与 `CHANGELOG.en.md`（英文），说明文档同步维护在 `README.md` 与 `README.en.md`。当前包保持 `private: true`，通过本地目录安装；升版时修改 `package.json`，同步更新 `package-lock.json` 根版本与双语变更日志，再运行 `npm run check` 验证。涉及 DSH/Node 兼容范围或 peer 依赖的破坏性变更时，还需同步更新 `engines`、README 中的环境要求、ADR 与迁移说明，并在双语变更日志中标注破坏性变更。

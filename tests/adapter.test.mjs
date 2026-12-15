@@ -195,4 +195,30 @@ describe('credential source', () => {
       (error) => error.code === 'MISSING_CREDENTIAL',
     )
   })
+
+  it('rejects a blank saved key with INVALID_CREDENTIAL', async () => {
+    for (const value of ['', ' \t\n ']) {
+      const ctx = {
+        get(name) {
+          return name === 'credentials' ? { async resolve() { return { value } } } : undefined
+        },
+      }
+      await assert.rejects(resolveApiKey(ctx), (error) => error.code === 'INVALID_CREDENTIAL')
+    }
+  })
+
+  it('rejects a saved key with characters no HTTP header can carry', async () => {
+    for (const value of ['cursor_密钥', 'cursor test', 'cursor_test\nX-Injected: 1']) {
+      const ctx = {
+        get(name) {
+          return name === 'credentials' ? { async resolve() { return { value } } } : undefined
+        },
+      }
+      await assert.rejects(resolveApiKey(ctx), (error) => {
+        assert.equal(error.code, 'INVALID_CREDENTIAL')
+        assert.equal(error.message.includes(value), false, 'the rejection must not echo the key')
+        return true
+      })
+    }
+  })
 })

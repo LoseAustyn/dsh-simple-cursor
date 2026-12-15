@@ -4,7 +4,7 @@
 
 ## 凭证管理
 
-- [ ] 唯一密钥读取入口为 `ctx.credentials.resolve('CURSOR_API_KEY')`，未新增 `process.env`、配置字段、`.env` 或 SDK 登录文件回退。
+- [ ] 唯一密钥读取入口为 `ctx.credentials.resolve('CURSOR_API_KEY')`，未新增 `process.env`、配置字段、`.env` 或 SDK 登录文件回退；凭据格式校验使用 `@deepseek-ai/dsh-credentials` 导出的 `normalizeApiKey`，未从旧的 `@deepseek-ai/dsh-llm` 导入或自行复制校验逻辑。
 - [ ] `Config` Schema 仅包含 `cwd` 与 `contextWindow`；`resolveConfig` 仍明确拒绝 `apiKey`、`apiKeyEnv` 等未知字段，并拒绝符号链接、非当前用户目录、系统目录及敏感凭证目录。
 - [ ] 每次模型请求动态重新解析密钥，不在适配器或会话槽位中长期保存明文（`bridge` 仅存密钥 `sha256` 指纹）；检测到指纹变更时自动销毁旧 agent。
 - [ ] 浏览器端只调用 `credentials.describe` / `set` / `unset`；`describe` 不返回密钥明文；保存成功后立即清空输入框草稿；卸载时中止未完成用量请求并校验响应代际号。

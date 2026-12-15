@@ -34,6 +34,8 @@ node -p "require('./package-lock.json').packages[''].version"
 
 同步更新 `CHANGELOG.md`（中文）与 `CHANGELOG.en.md`（英文）：将 `Unreleased` 下的条目归入 `## [x.y.z] - YYYY-MM-DD`，聚焦用户可见的变化、兼容性与迁移说明；两版内容保持对齐，不要直接粘贴 commit 列表。
 
+若本次发版包含 DSH/Node 兼容范围或宿主 peer 依赖的破坏性变更，需同步更新 `engines`、`README` 的环境要求、`docs/decisions/` 中的 ADR，以及双语变更日志中的破坏性说明与迁移提示。
+
 ## 3. 打包与安装核验
 
 ```sh

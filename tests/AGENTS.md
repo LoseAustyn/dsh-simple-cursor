@@ -6,10 +6,10 @@
 
 | 文件 | 覆盖范围 |
 |---|---|
-| `support.test.mjs` | `chunks.js`、`config.js`、`schema.js`、`sdk.js` 的纯函数逻辑与 `errors.js` 错误映射 |
-| `adapter.test.mjs` | `CursorAdapter` 的模型目录展开、模型解析、变体选择、离线兜底，以及 `resolveApiKey` 单一凭证来源 |
+| `support.test.mjs` | `chunks.js`、`config.js`、`schema.js`、`sdk.js` 的纯函数逻辑、`errors.js` 错误映射，以及清单与 `engines` 范围断言 |
+| `adapter.test.mjs` | `CursorAdapter` 的模型目录展开、模型解析、变体选择、离线兜底，以及 `resolveApiKey` 单一凭证来源与非法密钥校验 |
 | `bridge.test.mjs` | 会话级本地 agent：首轮请求、`follow-up` 续接、工具挂起与恢复、历史改写重建、辅助请求隔离、中途取消、空响应与卸载释放 |
-| `transcript.test.mjs` | 历史指纹计算、`classify` 分类、对话文本拼装、系统提示词前置与工具结果载荷组装 |
+| `transcript.test.mjs` | 历史指纹计算、`classify` 分类、系统章节消息渲染与分类、对话文本拼装、系统提示词前置与工具结果载荷组装 |
 | `catalog.test.mjs` | 目录条目转换、上下文与推理强度参数解析、模型参数组装、`Max Mode` 推断与 60 秒缓存 |
 | `index.test.mjs` | `apply()` 的适配器挂载、用量路由注册、凭证缺失处理与响应脱敏 |
 | `client.test.mjs` | 模块加载器与工厂 ID、前端 `inject` 声明、设置页分区注册、密码框与按钮状态、用量卡片状态及中文文案渲染 |

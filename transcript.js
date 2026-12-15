@@ -146,6 +146,15 @@ function isToolSuffix(suffix, pendingIds) {
  * @returns {string} one labeled transcript entry.
  */
 function renderMessage(message, images) {
+  if (message?.role === 'system') {
+    // DSH 0.3 system messages carry each section and replacement/retirement
+    // notice as its own text block; blank-line separation matches the prompt
+    // formatting used by DSH's own adapters and by whole-prompt system messages.
+    const sections = contentBlocks(message)
+      .map((block) => (block?.type === 'text' ? String(block.text ?? '').trim() : ''))
+      .filter((text) => text.length > 0)
+    return sections.length === 0 ? '' : `System:\n${sections.join('\n\n')}`
+  }
   const parts = []
   for (const block of contentBlocks(message)) {
     if (block.type === 'text' || block.type === 'reasoning') {
@@ -175,10 +184,9 @@ function renderMessage(message, images) {
     const status = message.isError === true ? ' error' : ''
     return `Tool result (${message.toolCallId})${status}:\n${body}`
   }
-  const label = message.role === 'system' ? 'System'
-    : message.role === 'developer' ? 'Developer'
-      : message.role === 'assistant' ? 'Assistant'
-        : 'User'
+  const label = message.role === 'developer' ? 'Developer'
+    : message.role === 'assistant' ? 'Assistant'
+      : 'User'
   return `${label}:\n${body}`
 }
 

@@ -1,7 +1,7 @@
 # Simple Cursor（简单 Cursor）
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
-[![Supported DSH versions: 0.2.2-rc.4+](https://img.shields.io/badge/DSH-0.2.2--rc.4%2B-4d6bfe)](https://www.npmjs.com/package/@deepseek-ai/dsh?activeTab=versions)
+[![Supported DSH versions: 0.3.0-rc.2+](https://img.shields.io/badge/DSH-0.3.0--rc.2%2B-4d6bfe)](https://www.npmjs.com/package/@deepseek-ai/dsh?activeTab=versions)
 [![Open Plugin Market](https://img.shields.io/endpoint?url=https%3A%2F%2Fdshopen.org%2Fbadge%2Fdsh-simple-cursor.json)](https://dshopen.org/zh/plugins/dsh-simple-cursor/)
 
 [简体中文](README.md)
@@ -16,7 +16,8 @@ A Cursor model provider plugin for DSH. It connects your Cursor subscription to 
 
 ## Installation
 
-Because this plugin depends on `@cursor/sdk` and `@deepseek-ai/schemastery`, install its dependencies in the plugin directory first:
+- **Requirements**: Node.js `^24.22.3 || >=26.13.1` and DSH `^0.3.0-rc.2` (DSH 0.2.x is no longer supported — stay on [1.0.0](https://github.com/LoseAustyn/dsh-simple-cursor/releases/tag/v1.0.0) for DSH `>=0.2.2-rc.4 <0.3.0`).
+- **Dependencies**: The plugin depends on `@cursor/sdk` and `@deepseek-ai/schemastery` (with host peer dependencies `@deepseek-ai/dsh-llm` and `@deepseek-ai/dsh-credentials`). Install dependencies in the plugin directory first:
 
 ```sh
 cd /path/to/simple-cursor
@@ -68,6 +69,7 @@ Once loaded, **Cursor** appears in the DSH model selector. The adapter fetches y
 - **One local agent per session**: Each DSH conversation keeps a dedicated local Cursor agent in memory. When the model calls a tool, the Cursor run pauses while DSH executes the tool and feeds the result back into the same run until the turn finishes.
 - **Transcript fingerprinting**: Follow-up turns with an unchanged prefix send only the newly appended messages. After context compaction, rollback, or any history rewrite, the plugin discards the old agent and starts a fresh one with the full updated transcript.
 - **Isolated auxiliary calls**: Background requests carrying a `purpose` (such as session title generation or context compaction) run on separate short-lived agents so they never pollute the active conversation.
+- **System prompt sections**: Supports DSH 0.3's incremental system-prompt section updates — appended updates follow up on the active agent, while compaction resets or history rewrites rebuild the full transcript on a fresh agent.
 
 ## Limitations
 
@@ -104,7 +106,7 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full threat model and security 
 Run the check suite (also used in CI):
 
 ```sh
-npm install      # first-time install for @cursor/sdk, schemastery, and peer dependencies
+npm install      # first-time install for @cursor/sdk, schemastery, and host peer dependencies
 npm run check    # syntax check + unit tests + npm pack manifest check
 npm test         # unit tests only (offline; never contacts Cursor)
 ```
